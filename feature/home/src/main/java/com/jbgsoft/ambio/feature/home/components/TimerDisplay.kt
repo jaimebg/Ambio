@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,11 +27,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jbgsoft.ambio.core.domain.model.AppMode
 import com.jbgsoft.ambio.core.domain.model.TimerState
 import com.jbgsoft.ambio.feature.home.R
 
 private const val MODE_TRANSITION_DURATION = 300
+
+// CircularProgress's arc sits this far in from the dial's edge on every side: its
+// canvas is 20dp smaller, the arc is inset by half the 2.5x glow stroke, and the
+// 12dp stroke itself takes the rest.
+private val RING_INSET = 31.dp
+
+// The text column may use this share of the ring's inner diameter. Measured, not
+// guessed: at it the countdown's digits clear the ring on every dial HomeScreen
+// picks, and 25:00 still gets the theme's full 72sp on the 300dp dial.
+private const val TEXT_WIDTH_SHARE = 0.75f
 
 @Composable
 fun TimerDisplay(
@@ -79,6 +92,11 @@ fun TimerDisplay(
 
     // CircularProgress is 20dp smaller than container to leave room for glow effect
     val circularProgressSize = size - 20.dp
+    // The text has to stay inside the ring (#24). The dial shrinks to 200dp on short
+    // screens (every phone in landscape), where the 72sp countdown used to cross the
+    // ring, and 120:00 broke onto two lines.
+    val textMaxWidth = (size - RING_INSET * 2) * TEXT_WIDTH_SHARE
+    val countdownStyle = MaterialTheme.typography.displayLarge
 
     Box(
         contentAlignment = Alignment.Center,
@@ -116,11 +134,21 @@ fun TimerDisplay(
                 },
                 label = "displayText"
             ) { (_, text) ->
+                // One line, shrunk only as far as the ring needs: where the digits fit
+                // they keep the theme's size and the user's font scale.
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = countdownStyle,
                     color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 24.sp,
+                        maxFontSize = countdownStyle.fontSize,
+                        stepSize = 1.sp
+                    ),
+                    modifier = Modifier.widthIn(max = textMaxWidth)
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -138,7 +166,11 @@ fun TimerDisplay(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    // Wraps inside the ring rather than running across it; not
+                    // auto-sized, so it keeps the size the user's font scale asks for.
+                    modifier = Modifier
+                        .widthIn(max = textMaxWidth)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
         }
