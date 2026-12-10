@@ -44,6 +44,9 @@ class AudioService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private lateinit var player: MixPlayer
 
+    /** Null if the system had no session to give; then no equalizer is offered one. */
+    private var effectSession: EffectSession? = null
+
     @Inject
     lateinit var mixSource: MixSource
 
@@ -85,12 +88,17 @@ class AudioService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        // One session for the service's lifetime, shared by every track the mix ever
+        // creates, and announced before the first of them plays (#27).
+        val effects = EffectSession.create(this)
+        effectSession = effects
         player = MixPlayer(
             mainLooper,
-            { ExoPlayerSoundTrack(this) },
+            { ExoPlayerSoundTrack(this, effects?.id) },
             AndroidAudioFocus(this),
             ::loadStoredMixAndPlay
         )
+        effects?.open()
         player.addListener(playbackBroadcaster)
 
         // NOT_EXPORTED: ACTION_AUDIO_BECOMING_NOISY is a protected broadcast, so only the
@@ -215,6 +223,8 @@ class AudioService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        effectSession?.close()
+        effectSession = null
         super.onDestroy()
     }
 
